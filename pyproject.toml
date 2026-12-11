@@ -15,3 +15,6 @@ dependencies = [
     "sqlmodel>=0.0.50",
     "streamlit>=1.68.0",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
