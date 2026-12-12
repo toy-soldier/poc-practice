@@ -19,7 +19,7 @@ POSTGRES_DBNAME = os.getenv("POSTGRES_DBNAME")
 POSTGRES_SCHEMA = os.getenv("POSTGRES_SCHEMA", "public")
 
 POSTGRES_SERVER_URL = URL.create(
-    drivername="postgresql",
+    drivername="postgresql+psycopg",
     username=POSTGRES_USER,
     password=POSTGRES_PASSWORD,
     host=POSTGRES_HOST,

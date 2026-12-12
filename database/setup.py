@@ -9,7 +9,6 @@ from backend.app.config import (
     POSTGRES_SCHEMA,
     POSTGRES_SERVER_URL,
 )
-import logging
 
 # Configure logging once at the entry point
 logging.basicConfig(
@@ -38,9 +37,10 @@ def ensure_database() -> None:
                 quoted = engine.dialect.identifier_preparer.quote(POSTGRES_DBNAME)
                 conn.execute(text(f"CREATE DATABASE {quoted}"))
                 logger.info(f"Database {POSTGRES_DBNAME} created.")
-    finally:
         logger.info(f"Database {POSTGRES_DBNAME} is available for use!")
+    finally:
         engine.dispose()
+
 
 def ensure_schema() -> None:
     """Ensure that the schema exists."""
@@ -52,8 +52,8 @@ def ensure_schema() -> None:
             logger.info(f"Creating schema {POSTGRES_SCHEMA} if it doesn't exist...")
             quoted = engine.dialect.identifier_preparer.quote(POSTGRES_SCHEMA)
             conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {quoted}"))
-    finally:
         logger.info(f"Schema {POSTGRES_SCHEMA} is available for use!")
+    finally:
         engine.dispose()
 
 
