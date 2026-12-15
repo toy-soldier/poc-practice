@@ -1,12 +1,13 @@
 """Alembic script to run migrations."""
+
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import create_engine, pool
 from sqlmodel import SQLModel
 
-from backend.app.config import POSTGRES_SCHEMA_URL
-import backend.app.models  # noqa: F401  (this must import every model module)
+import app.models  # noqa: F401  (this must import every model module)
+from app.config import POSTGRES_SCHEMA_URL
 
 config = context.config
 

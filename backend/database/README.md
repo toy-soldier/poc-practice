@@ -1,4 +1,4 @@
-Generic single-database configuration.  Execute all commands from the repo's root.
+Generic single-database configuration.  Execute all commands from the `backend/` folder.
 
 There is an initial setup script provided, to create the database and schema
 if they don't exist.  It is idempotent and is safe to run on every deploy.
@@ -11,11 +11,11 @@ uv run python -m database.setup
 Alembic is used to manage the database migrations.
 There are a few notable differences with other common Alembic setups:
 
-- In `database/migrations/script.py.mako`, there's an additional `import sqlmodel`
+- In `backend/database/migrations/script.py.mako`, there's an additional `import sqlmodel`
 so generated migrations don't fail with a **NameError**.
-- In `alembic.ini`, the key `sqlalchemy.url` is unused.  The key `script_location`
+- In `backend/alembic.ini`, the key `sqlalchemy.url` is unused.  The key `script_location`
 is set to `%(here)s/database/migrations`.
-- The script `database/migrations/env.py` is rewritten to use the URLs
+- The script `backend/database/migrations/env.py` is rewritten to use the URLs
 defined in `backend/app/config.py`.
 - The file `backend/app/models/__init__.py` explicitly lists the models
 to be used for database migration.

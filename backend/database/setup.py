@@ -1,9 +1,10 @@
 """Create the database and schema if they don't exist."""
 
 import logging
+
 from sqlalchemy import create_engine, text
 
-from backend.app.config import (
+from app.config import (
     POSTGRES_DATABASE_URL,
     POSTGRES_DBNAME,
     POSTGRES_SCHEMA,
