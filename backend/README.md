@@ -11,4 +11,4 @@ The commands below need to be executed from `backend/`:
 uv run pytest
 ```
 
-Coverage report can be viewed in [backend/tests/results/cov_html/index.html](tests/results/cov_html/index.html)
+Coverage report can be viewed in `backend/tests/results/cov_html/index.html`
