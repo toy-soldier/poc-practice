@@ -7,7 +7,7 @@ from sqlalchemy.engine import URL
 
 load_dotenv()
 
-for name in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DBNAME"):
+for name in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DBNAME", "JWT_SECRET"):
     if not os.getenv(name):
         raise RuntimeError(f"{name} is not set")
 
@@ -31,3 +31,8 @@ POSTGRES_DATABASE_URL = POSTGRES_SERVER_URL.set(database=POSTGRES_DBNAME)
 POSTGRES_SCHEMA_URL = POSTGRES_DATABASE_URL.update_query_pairs(
     [("options", f"-csearch_path={POSTGRES_SCHEMA}")]
 )
+
+JWT_SECRET = os.getenv("JWT_SECRET")
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+ACCESS_TOKEN_EXPIRY_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRY_MINUTES", "15"))
+REFRESH_TOKEN_EXPIRY_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRY_DAYS", "7"))

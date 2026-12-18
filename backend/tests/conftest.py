@@ -26,8 +26,8 @@ if not _name.endswith("_test"):
     os.environ["POSTGRES_DBNAME"] = f"{_name}_test"
 
 # These imports must stay below the block above.
-from app import config, models  # noqa: E402, F401
-from database import setup  # noqa: E402
+from app import config, models  # noqa: F401
+from database import setup
 
 
 def _drop_test_database() -> None:

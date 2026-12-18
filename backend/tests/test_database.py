@@ -5,9 +5,8 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
-from sqlmodel import select
 
-from app.models.user import User
+from database import setup
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -18,8 +17,6 @@ def test_models_match_migrations(engine):
 
 
 def test_setup_is_idempotent(engine):
-    from database import setup
-
     for _ in range(2):
         setup.ensure_database()
         setup.ensure_schema()
