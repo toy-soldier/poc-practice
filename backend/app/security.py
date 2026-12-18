@@ -1,0 +1,89 @@
+"""Password hashing, access tokens (JWT) and refresh tokens."""
+
+import hashlib
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
+
+import jwt
+from pwdlib import PasswordHash
+
+from app.config import (
+    ACCESS_TOKEN_EXPIRY_MINUTES,
+    JWT_ALGORITHM,
+    JWT_SECRET,
+    REFRESH_TOKEN_EXPIRY_DAYS,
+)
+
+password_hash = PasswordHash.recommended()
+
+# Hashed once at import. Verifying against it when no real hash exists
+# keeps the response time of verify_password() similar,
+# so timing doesn't reveal which usernames exist.
+_DUMMY_HASH = password_hash.hash("dummy-password-for-timing")
+
+
+def hash_password(plain: str) -> str:
+    """Hash a plaintext password."""
+    return password_hash.hash(plain)
+
+
+def verify_password(plain: str, hashed: str | None) -> bool:
+    """Check a password. `hashed` is None for unknown users or no password set."""
+    if hashed is None:
+        password_hash.verify(plain, _DUMMY_HASH)
+        return False
+    return password_hash.verify(plain, hashed)
+
+
+def create_access_token(user_id: int) -> str:
+    """Create an access token for the client."""
+    now = datetime.now(UTC)
+    payload = {
+        "sub": str(user_id),  # PyJWT requires the subject to be a string
+        "iat": now,
+        "exp": now + timedelta(minutes=ACCESS_TOKEN_EXPIRY_MINUTES),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def decode_access_token(token: str) -> int:
+    """
+    Decode the access token and return the encoded user id.
+    Raises jwt.InvalidTokenError for any bad token
+    (bad signature, expired, missing claims)
+    """
+    payload = jwt.decode(
+        token,
+        JWT_SECRET,
+        algorithms=[JWT_ALGORITHM],
+        options={"require": ["exp", "sub"]},
+    )
+    try:
+        return int(payload["sub"])
+    except ValueError as exc:
+        raise jwt.InvalidTokenError("subject is not a user id") from exc
+
+
+class IssuedRefreshToken(NamedTuple):
+    """Represent a refresh token."""
+
+    token: str
+    token_hash: str
+    expires_at: datetime
+
+
+def create_refresh_token() -> IssuedRefreshToken:
+    """Create a refresh token, its hash and its expiry."""
+    token = secrets.token_urlsafe(32)
+    return IssuedRefreshToken(
+        token=token,
+        token_hash=hash_refresh_token(token),
+        expires_at=datetime.now(UTC) + timedelta(days=REFRESH_TOKEN_EXPIRY_DAYS),
+    )
+
+
+def hash_refresh_token(token: str) -> str:
+    """Hash the refresh token."""
+    # SHA-256 is fine here: the token is long and random, unlike a password.
+    return hashlib.sha256(token.encode()).hexdigest()
