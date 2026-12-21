@@ -12,6 +12,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from dotenv import load_dotenv
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlmodel import Session, SQLModel
 
@@ -27,6 +28,7 @@ if not _name.endswith("_test"):
 
 # These imports must stay below the block above.
 from app import config, models  # noqa: F401
+from app.main import app
 from database import setup
 
 
@@ -73,3 +75,11 @@ def db_session(engine):
     tables = ", ".join(f'"{t.name}"' for t in SQLModel.metadata.sorted_tables)
     with engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+def client(db_session):
+    """A test client for the FastAPI application."""
+    # Depends on db_session so every table is emptied after each test.
+    with TestClient(app) as test_client:
+        yield test_client

@@ -5,6 +5,12 @@ For database-related stuff (setup and migrations), refer to
 
 The commands below need to be executed from `backend/`:
 
+*To run the server in development:*
+
+```bash
+uv run fastapi dev app/main.py
+```
+
 *To run tests:*
 
 ```bash

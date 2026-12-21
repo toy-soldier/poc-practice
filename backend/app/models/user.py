@@ -1,13 +1,18 @@
-"""User model."""
+"""User models."""
 
 from sqlmodel import Field, SQLModel
 
 
-class User(SQLModel, table=True):
+class UserBase(SQLModel):
+    """Fields that are safe to show to clients."""
+
+    username: str = Field(unique=True, index=True)
+    must_change_password: bool = True
+
+
+class User(UserBase, table=True):
     __tablename__ = "users"
 
     id: int | None = Field(default=None, primary_key=True)
-    username: str = Field(unique=True, index=True)
     password_hash: str | None = None
-    must_change_password: bool = True
     is_active: bool = True
