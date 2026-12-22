@@ -26,3 +26,12 @@ class AccessTokenResponse(SQLModel):
 class LoginResponse(AccessTokenResponse):
     refresh_token: str
     must_change_password: bool
+
+
+class ChangePasswordRequest(SQLModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class MessageResponse(SQLModel):
+    message: str

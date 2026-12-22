@@ -1,20 +1,33 @@
-"""This module contains tests for the register, login and refresh endpoints."""
+"""This module contains tests for the auth endpoints."""
 
 from datetime import UTC, datetime, timedelta
 
+import jwt
 import pytest
 from sqlmodel import select
 
 from app import security
+from app.config import JWT_ALGORITHM, JWT_SECRET
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 
 PASSWORD = "correct-horse"
 
 
-def _make_user(db_session, username="alice", password=PASSWORD, **fields):
+def _make_user(
+    db_session,
+    username="alice",
+    password=PASSWORD,
+    must_change_password=False,
+    **fields,
+):
     password_hash = security.hash_password(password) if password else None
-    user = User(username=username, password_hash=password_hash, **fields)
+    user = User(
+        username=username,
+        password_hash=password_hash,
+        must_change_password=must_change_password,
+        **fields,
+    )
     db_session.add(user)
     db_session.commit()
     return user
@@ -23,6 +36,11 @@ def _make_user(db_session, username="alice", password=PASSWORD, **fields):
 def _login(client, username="alice", password=PASSWORD):
     # The login endpoint takes form data (OAuth2PasswordRequestForm), not JSON.
     return client.post("/auth/login", data={"username": username, "password": password})
+
+
+def _bearer(access_token):
+    """The Authorization header that carries an access token."""
+    return {"Authorization": f"Bearer {access_token}"}
 
 
 # --- Register --------------------------------------------------------------
@@ -180,3 +198,192 @@ def test_refresh_failures_all_look_the_same(client, db_session):
         _refresh_rejected(client, deactivated),
     }
     assert len(distinct_bodies) == 1, f"responses differ: {distinct_bodies}"
+
+
+# --- Logout ----------------------------------------------------------------
+
+
+def _logout(client, refresh_token):
+    return client.post("/auth/logout", json={"refresh_token": refresh_token})
+
+
+def test_logout_revokes_the_refresh_token(client, db_session):
+    _make_user(db_session)
+    refresh_token = _login(client).json()["refresh_token"]
+
+    response = _logout(client, refresh_token)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert _stored_token(db_session, "alice").revoked is True
+    _refresh_rejected(client, refresh_token)  # it no longer works
+
+
+def test_logout_leaves_other_sessions_alone(client, db_session):
+    _make_user(db_session)
+    this_device = _login(client).json()["refresh_token"]
+    other_device = _login(client).json()["refresh_token"]
+
+    _logout(client, this_device)
+
+    response = client.post("/auth/refresh", json={"refresh_token": other_device})
+    assert response.status_code == 200
+
+
+def test_logout_is_harmless_when_repeated_or_for_an_unknown_token(client, db_session):
+    _make_user(db_session)
+    refresh_token = _login(client).json()["refresh_token"]
+
+    assert _logout(client, refresh_token).status_code == 204
+    assert _logout(client, refresh_token).status_code == 204  # already revoked
+    assert _logout(client, "never-issued").status_code == 204
+
+
+# --- Current user (/me) ----------------------------------------------------
+
+
+def test_me_returns_the_logged_in_user(client, db_session):
+    user = _make_user(db_session)
+    access_token = _login(client).json()["access_token"]
+
+    response = client.get("/me", headers=_bearer(access_token))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == user.id
+    assert body["username"] == "alice"
+    assert "password_hash" not in body
+    assert "is_active" not in body
+
+
+def test_me_without_a_token_is_rejected(client):
+    assert client.get("/me").status_code == 401
+
+
+def test_me_failures_all_look_the_same(client, db_session):
+    user = _make_user(db_session, username="alice")
+    disabled = _make_user(db_session, username="bob")
+    past = datetime.now(UTC) - timedelta(minutes=1)
+    future = datetime.now(UTC) + timedelta(minutes=5)
+    disabled_token = security.create_access_token(disabled.id)
+    disabled.is_active = False
+    db_session.commit()
+
+    bad_tokens = [
+        "not-a-token",  # garbage
+        jwt.encode({"sub": str(user.id), "exp": past}, JWT_SECRET, JWT_ALGORITHM),
+        jwt.encode(
+            {"sub": str(user.id), "exp": future}, "another-key-" * 5, JWT_ALGORITHM
+        ),  # signed with another key
+        security.create_access_token(999_999),  # user does not exist
+        disabled_token,  # user was disabled
+    ]
+
+    responses = [client.get("/me", headers=_bearer(token)) for token in bad_tokens]
+
+    for response in responses:
+        assert response.status_code == 401
+    distinct_bodies = {response.text for response in responses}
+    assert len(distinct_bodies) == 1, f"responses differ: {distinct_bodies}"
+
+
+# --- Forced password change -------------------------------------------------
+
+NEW_PASSWORD = "a-brand-new-password"
+
+
+def _change_password(client, access_token, current=PASSWORD, new=NEW_PASSWORD):
+    return client.post(
+        "/auth/change-password",
+        json={"current_password": current, "new_password": new},
+        headers=_bearer(access_token),
+    )
+
+
+def test_user_who_must_change_password_is_blocked_everywhere_else(client, db_session):
+    _make_user(db_session, must_change_password=True)
+    access_token = _login(client).json()["access_token"]
+
+    response = client.get("/me", headers=_bearer(access_token))
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Password change required"
+
+
+def test_changing_the_password_lifts_the_restriction(client, db_session):
+    user = _make_user(db_session, must_change_password=True)
+    access_token = _login(client).json()["access_token"]
+    old_hash = user.password_hash
+
+    response = _change_password(client, access_token)
+
+    assert response.status_code == 200
+    assert "log in again" in response.json()["message"]
+    db_session.refresh(user)
+    assert user.must_change_password is False
+    assert user.password_hash != old_hash
+
+    assert _login(client, password=PASSWORD).status_code == 401  # old password
+    new_login = _login(client, password=NEW_PASSWORD)
+    assert new_login.status_code == 200
+    assert new_login.json()["must_change_password"] is False
+    me = client.get("/me", headers=_bearer(new_login.json()["access_token"]))
+    assert me.status_code == 200
+
+
+def test_wrong_current_password_changes_nothing(client, db_session):
+    user = _make_user(db_session, must_change_password=True)
+    access_token = _login(client).json()["access_token"]
+    old_hash = user.password_hash
+
+    response = _change_password(client, access_token, current="not-my-password")
+
+    assert response.status_code == 400
+    db_session.refresh(user)
+    assert user.must_change_password is True
+    assert user.password_hash == old_hash
+
+
+def test_new_password_must_differ_from_the_current_one(client, db_session):
+    user = _make_user(db_session, must_change_password=True)
+    access_token = _login(client).json()["access_token"]
+
+    response = _change_password(client, access_token, new=PASSWORD)
+
+    assert response.status_code == 400
+    db_session.refresh(user)
+    assert user.must_change_password is True  # still has to change it
+
+
+def test_new_password_must_be_long_enough(client, db_session):
+    _make_user(db_session, must_change_password=True)
+    access_token = _login(client).json()["access_token"]
+    assert _change_password(client, access_token, new="short").status_code == 422
+
+
+def test_changing_the_password_signs_out_every_device(client, db_session):
+    _make_user(db_session)
+    this_device = _login(client).json()
+    other_device = _login(client).json()
+
+    _change_password(client, this_device["access_token"])
+
+    _refresh_rejected(client, this_device["refresh_token"])
+    _refresh_rejected(client, other_device["refresh_token"])
+
+
+def test_a_user_who_does_not_have_to_change_can_still_change_their_password(
+    client, db_session
+):
+    _make_user(db_session, must_change_password=False)
+    access_token = _login(client).json()["access_token"]
+    assert _change_password(client, access_token).status_code == 200
+    assert _login(client, password=NEW_PASSWORD).status_code == 200
+
+
+def test_changing_the_password_needs_a_token(client):
+    response = client.post(
+        "/auth/change-password",
+        json={"current_password": PASSWORD, "new_password": NEW_PASSWORD},
+    )
+    assert response.status_code == 401

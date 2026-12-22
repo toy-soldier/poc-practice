@@ -3,8 +3,9 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
+import jwt
 from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -14,7 +15,9 @@ from app.models.refresh_token import RefreshToken
 from app.models.user import User
 from app.schemas.auth import (
     AccessTokenResponse,
+    ChangePasswordRequest,
     LoginResponse,
+    MessageResponse,
     RefreshRequest,
     RegisterRequest,
     UserPublic,
@@ -24,6 +27,10 @@ app = FastAPI()
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
+# Reads the "Authorization: Bearer <token>" header.
+# The URL tells the interactive docs page where to log in.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+
 
 def _unauthorized(detail: str) -> HTTPException:
     return HTTPException(
@@ -31,6 +38,53 @@ def _unauthorized(detail: str) -> HTTPException:
         detail=detail,
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def _find_refresh_token(session: Session, raw_token: str) -> RefreshToken | None:
+    """Look up a refresh token row. Only the hash of the token is stored."""
+    return session.exec(
+        select(RefreshToken).where(
+            RefreshToken.token_hash == security.hash_refresh_token(raw_token)
+        )
+    ).first()
+
+
+def get_authenticated_user(
+    token: Annotated[str, Depends(oauth2_scheme)],
+    session: SessionDep,
+) -> User:
+    """Return the user behind the access token, or answer 401.
+
+    Use this where any user (including those who must change their password)
+    is allowed.  Everything else should use `get_current_user`.
+    """
+    try:
+        user_id = security.decode_access_token(token)
+    except jwt.InvalidTokenError:
+        raise _unauthorized("Invalid or expired token") from None
+
+    # Loading the user means an account that was disabled stops working
+    # immediately, without waiting for its access token to expire.
+    user = session.get(User, user_id)
+    if user is None or not user.is_active:
+        raise _unauthorized("Invalid or expired token")
+    return user
+
+
+def get_current_user(
+    user: Annotated[User, Depends(get_authenticated_user)],
+) -> User:
+    """Like `get_authenticated_user`, but refuses users who must change their password."""
+    if user.must_change_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password change required",
+        )
+    return user
+
+
+AuthenticatedUserDep = Annotated[User, Depends(get_authenticated_user)]
+CurrentUserDep = Annotated[User, Depends(get_current_user)]
 
 
 @app.post(
@@ -96,11 +150,7 @@ def login(
 @app.post("/auth/refresh", response_model=AccessTokenResponse)
 def refresh(body: RefreshRequest, session: SessionDep) -> AccessTokenResponse:
     """Exchange a valid refresh token for a new access token."""
-    stored = session.exec(
-        select(RefreshToken).where(
-            RefreshToken.token_hash == security.hash_refresh_token(body.refresh_token)
-        )
-    ).first()
+    stored = _find_refresh_token(session, body.refresh_token)
 
     # One message for any failure, so it doesn't reveal which check failed.
     if stored is None or stored.revoked or stored.expires_at <= datetime.now(UTC):
@@ -111,3 +161,56 @@ def refresh(body: RefreshRequest, session: SessionDep) -> AccessTokenResponse:
         raise _unauthorized("Invalid refresh token")
 
     return AccessTokenResponse(access_token=security.create_access_token(user.id))
+
+
+@app.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(body: RefreshRequest, session: SessionDep) -> None:
+    """Revoke the refresh token. Always answers 204, so it reveals nothing.
+
+    The access token is not involved: it may already have expired,
+    and it stays valid until it does.
+    The refresh token indicates who to logout.
+    """
+    stored = _find_refresh_token(session, body.refresh_token)
+    if stored is not None and not stored.revoked:
+        stored.revoked = True
+        session.commit()
+
+
+@app.get("/me", response_model=UserPublic)
+def read_me(current_user: CurrentUserDep) -> User:
+    """The logged-in user."""
+    return current_user
+
+
+@app.post("/auth/change-password", response_model=MessageResponse)
+def change_password(
+    body: ChangePasswordRequest,
+    user: AuthenticatedUserDep,
+    session: SessionDep,
+) -> MessageResponse:
+    """Change the password, and sign the user out of every device.
+
+    This is the one endpoint that a user who must change their password
+    can still call. The current password is required even though the user is
+    logged in, so a stolen access token alone can't lock the owner out.
+    """
+    if not security.verify_password(body.current_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect",
+        )
+    if body.new_password == body.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from the current one",
+        )
+
+    user.password_hash = security.hash_password(body.new_password)
+    user.must_change_password = False
+    for stored in session.exec(
+        select(RefreshToken).where(RefreshToken.user_id == user.id)
+    ).all():
+        stored.revoked = True
+    session.commit()
+    return MessageResponse(message="Password changed. Please log in again.")

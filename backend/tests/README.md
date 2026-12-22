@@ -1,4 +1,0 @@
-- Tests run against a real Postgres, not SQLite, because that's what we deploy on.
-- The test database is dropped and rebuilt from the Alembic migrations on every run, so the migrations get exercised, and alembic check catches model drift.
-- Each test starts from empty tables, because we truncate after it. There's no complex transaction logic implemented.
-- The only guard is that the drop refuses any name not ending in _test.
