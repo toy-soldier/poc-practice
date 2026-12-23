@@ -7,7 +7,12 @@ authors = [
     { name = "sanj", email = "sanj19972001@yahoo.com" }
 ]
 requires-python = ">=3.13"
-dependencies = [
+# Nothing here on purpose: each part has its own group below, so each Docker
+# image installs only what it needs.
+dependencies = []
+
+[dependency-groups]
+backend = [
     "alembic>=1.20.1",
     "fastapi[standard]>=0.166,<0.167",
     "psycopg[binary]>=3.3.10",
@@ -15,13 +20,18 @@ dependencies = [
     "pyjwt>=2.15.1",
     "python-dotenv>=1.2.4",
     "sqlmodel>=0.0.50",
+]
+frontend = [
+    "requests>=2.32.3",
     "streamlit>=1.68.0",
 ]
-
-[dependency-groups]
 dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-mock>=3.17.0",
     "ruff>=0.17.7",
 ]
+
+[tool.uv]
+# A plain `uv sync` or `uv run` installs all three groups, as before.
+default-groups = ["backend", "frontend", "dev"]
