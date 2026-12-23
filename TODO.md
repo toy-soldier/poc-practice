@@ -17,13 +17,13 @@ What is done, what comes next, and what was deliberately postponed.
   (`uv run streamlit run frontend/app.py`), mention the optional `API_URL`, and
   reword "the whole application stack" (the compose file only has Postgres and
   pgAdmin for now).
-- [ ] `uv add requests` (the frontend uses it directly).
-- [ ] Run `uv run ruff check`. If it flags the imports below the environment
+- [X] `uv add requests` (the frontend uses it directly).
+- [X] Run `uv run ruff check`. If it flags the imports below the environment
   block in `backend/tests/conftest.py`, put back `# noqa: E402`.
-- [ ] Delete `backend/tests/README.md` (merged into `backend/README.md`).
+- [X] Delete `backend/tests/README.md` (merged into `backend/README.md`).
 - [ ] Comment pass for the reviewer, once the code settles: `raise ... from`,
   `# noqa`, the `lambda` in `test_config.py`, `Annotated[..., Depends(...)]`.
-- [ ] Dockerfiles for backend and frontend, built from the repo root (follow uv's
+- [X] Dockerfiles for backend and frontend, built from the repo root (follow uv's
   Docker docs), then add them to the compose file. Inside containers use
   `POSTGRES_HOST=db` and `API_URL=http://backend:8000`.
 - [ ] Optional: a volume for pgAdmin, so its server settings survive a recreate.
