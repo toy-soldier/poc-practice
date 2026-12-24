@@ -16,7 +16,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlmodel import Session, SQLModel
 
-BACKEND = Path(__file__).resolve().parents[1]  # backend/
+# This file is backend/tests/conftest.py, so parents[0] is tests/ and parents[1]
+# is backend/.
+BACKEND = Path(__file__).resolve().parents[1]
 
 # --- Point the whole app at the test database (before any app import) ---
 load_dotenv()
@@ -27,6 +29,8 @@ if not _name.endswith("_test"):
     os.environ["POSTGRES_DBNAME"] = f"{_name}_test"
 
 # These imports must stay below the block above.
+# `noqa: F401` silences the style checker's "imported but unused" warning for
+# `models`: it is imported only so that all the tables get registered.
 from app import config, models  # noqa: F401
 from app.main import app
 from database import setup
@@ -49,6 +53,9 @@ def _drop_test_database() -> None:
         server_engine.dispose()
 
 
+# A fixture is a setup helper: pytest passes it to any test that names it as a
+# parameter. `scope="session"` builds it once for the whole run, and the code
+# after `yield` runs when the run is over.
 @pytest.fixture(scope="session")
 def engine():
     """Fresh test database, schema built with `alembic upgrade head`."""
@@ -64,6 +71,8 @@ def engine():
     eng.dispose()
 
 
+# Built again for every test. Asking for `engine` makes pytest build the test
+# database first.
 @pytest.fixture
 def db_session(engine):
     """A plain session. Every table is emptied after each test."""
@@ -81,5 +90,6 @@ def db_session(engine):
 def client(db_session):
     """A test client for the FastAPI application."""
     # Depends on db_session so every table is emptied after each test.
+    # TestClient calls the application directly, with no real network.
     with TestClient(app) as test_client:
         yield test_client

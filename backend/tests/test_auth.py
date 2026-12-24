@@ -11,9 +11,11 @@ from app.config import JWT_ALGORITHM, JWT_SECRET
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 
+# The fixtures `client` and `db_session` used below are defined in conftest.py.
 PASSWORD = "correct-horse"
 
 
+# Helpers start with an underscore: they are not tests.
 def _make_user(
     db_session,
     username="alice",
@@ -69,6 +71,7 @@ def test_register_rejects_a_duplicate_username(client):
     assert client.post("/auth/register", json=payload).status_code == 409
 
 
+# One test per payload. `id` is the name shown in the results.
 @pytest.mark.parametrize(
     "payload",
     [
@@ -319,6 +322,7 @@ def test_changing_the_password_lifts_the_restriction(client, db_session):
 
     assert response.status_code == 200
     assert "log in again" in response.json()["message"]
+    # Reload the row: the endpoint changed it through a different session.
     db_session.refresh(user)
     assert user.must_change_password is False
     assert user.password_hash != old_hash

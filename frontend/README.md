@@ -89,8 +89,6 @@ on the default address, for example inside Docker.
   class. It exists to be raised and caught by name.
 - `try ... except ... else:` runs the `else` part only if nothing was raised. The
   pages use it to act on a successful login or change.
-- `raise ApiError(...) from None` replaces the original error with a friendlier
-  one, without showing the original in a traceback.
 - `**kwargs` in `_send` and `_authorized_request` means "pass along whatever extra
   arguments the caller gave" (for example `json=...` or `data=...`).
 - `with st.form("login"):` groups several inputs under one button, so the page
@@ -104,5 +102,5 @@ results.
 
 ## Not done yet, on purpose
 
-A Dockerfile, "Log in with Google", and staying logged in after a browser refresh.
+"Log in with Google", and staying logged in after a browser refresh.
 See `TODO.md` at the repo root.

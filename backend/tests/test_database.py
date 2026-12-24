@@ -11,6 +11,7 @@ from database import setup
 BACKEND = Path(__file__).resolve().parents[1]
 
 
+# Naming `engine` as a parameter makes pytest build the test database first.
 def test_models_match_migrations(engine):
     # Raises if the models differ from the migrations.
     command.check(Config(str(BACKEND / "alembic.ini")))

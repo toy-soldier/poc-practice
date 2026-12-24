@@ -14,6 +14,8 @@ API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 TIMEOUT_SECONDS = 10
 
 
+# The three classes below contain only a docstring. They exist so the code can
+# raise and catch them by name.
 class ApiError(Exception):
     """The backend refused a request, or could not be reached."""
 
@@ -26,13 +28,14 @@ class PasswordChangeRequired(Exception):
     """The backend wants the user to change their password first."""
 
 
+# `**kwargs` passes along any extra arguments, such as `json=` or `data=`.
 def _send(method: str, path: str, **kwargs) -> requests.Response:
     try:
         return requests.request(
             method, API_URL + path, timeout=TIMEOUT_SECONDS, **kwargs
         )
     except requests.RequestException:
-        raise ApiError("Cannot reach the server. Please try again later.") from None
+        raise ApiError("Cannot reach the server. Please try again later.")
 
 
 def _message(response: requests.Response) -> str:
@@ -60,6 +63,7 @@ def _message(response: requests.Response) -> str:
 
 def _clear_session() -> None:
     for key in ("access_token", "refresh_token", "must_change_password"):
+        # pop(key, None) removes the key, and does nothing if it is not there.
         st.session_state.pop(key, None)
 
 
@@ -87,6 +91,7 @@ def _authorized_request(method: str, path: str, **kwargs) -> requests.Response:
     """Send a request with the access token, refreshing the token once if needed."""
     response = _send_with_token(method, path, **kwargs)
 
+    # A 401 usually means the access token expired: get a new one, try once more.
     if response.status_code == 401 and _refresh_access_token():
         response = _send_with_token(method, path, **kwargs)  # one retry
     if response.status_code == 401:

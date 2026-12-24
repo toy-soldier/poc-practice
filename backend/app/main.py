@@ -23,8 +23,13 @@ from app.schemas.auth import (
     UserPublic,
 )
 
+# The application object. Each `@app.post(...)` or `@app.get(...)` below ties a
+# function to a URL.
 app = FastAPI()
 
+# `Annotated[Session, Depends(get_session)]` reads as: "a Session, which FastAPI
+# creates by calling get_session". A function that lists a `SessionDep` parameter
+# gets one session, shared by everything that handles the same request.
 SessionDep = Annotated[Session, Depends(get_session)]
 
 # Reads the "Authorization: Bearer <token>" header.
@@ -32,6 +37,8 @@ SessionDep = Annotated[Session, Depends(get_session)]
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 
+# A leading underscore marks a helper meant for use only in this file.
+# The WWW-Authenticate header is required by the HTTP standard on a 401 answer.
 def _unauthorized(detail: str) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -42,6 +49,7 @@ def _unauthorized(detail: str) -> HTTPException:
 
 def _find_refresh_token(session: Session, raw_token: str) -> RefreshToken | None:
     """Look up a refresh token row. Only the hash of the token is stored."""
+    # `.first()` gives the first matching row, or None when there is none.
     return session.exec(
         select(RefreshToken).where(
             RefreshToken.token_hash == security.hash_refresh_token(raw_token)
@@ -61,7 +69,7 @@ def get_authenticated_user(
     try:
         user_id = security.decode_access_token(token)
     except jwt.InvalidTokenError:
-        raise _unauthorized("Invalid or expired token") from None
+        raise _unauthorized("Invalid or expired token")
 
     # Loading the user means an account that was disabled stops working
     # immediately, without waiting for its access token to expire.
@@ -83,10 +91,16 @@ def get_current_user(
     return user
 
 
+# Shorthand names, like SessionDep. A function that lists a `CurrentUserDep`
+# parameter receives the logged-in user. If there is none, FastAPI answers 401
+# (or 403) and the function never runs.
 AuthenticatedUserDep = Annotated[User, Depends(get_authenticated_user)]
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
 
 
+# `response_model` cuts whatever the function returns down to those fields, so the
+# password hash can never be sent. `body` is the JSON the client sent, checked
+# against RegisterRequest.
 @app.post(
     "/auth/register",
     status_code=status.HTTP_201_CREATED,
@@ -100,18 +114,23 @@ def register(body: RegisterRequest, session: SessionDep) -> User:
         must_change_password=False,  # they chose their own password
     )
     session.add(user)
+    # The unique index on username rejects a duplicate when we save.
     try:
         session.commit()
     except IntegrityError:
+        # Undo the failed save, then answer with a clear 409.
         session.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Username already taken",
         )
+    # Reload the row so `id`, assigned by the database, is filled in.
     session.refresh(user)
     return user
 
 
+# `form` is the standard login form: fields `username` and `password`, sent as
+# form data and not as JSON.
 @app.post("/auth/login", response_model=LoginResponse)
 def login(
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
@@ -136,6 +155,8 @@ def login(
         )
     )
 
+    # Take what we need from `user` before committing: a commit marks loaded
+    # objects as stale, so reading them afterwards would query the database again.
     access_token = security.create_access_token(user.id)
     must_change_password = user.must_change_password
     session.commit()
@@ -163,6 +184,7 @@ def refresh(body: RefreshRequest, session: SessionDep) -> AccessTokenResponse:
     return AccessTokenResponse(access_token=security.create_access_token(user.id))
 
 
+# 204 means "success, no body". The function returns None.
 @app.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(body: RefreshRequest, session: SessionDep) -> None:
     """Revoke the refresh token. Always answers 204, so it reveals nothing.
@@ -206,8 +228,11 @@ def change_password(
             detail="New password must be different from the current one",
         )
 
+    # Change the user's row. Nothing is saved until the commit below. `user` was
+    # loaded through this same session, so the commit saves it.
     user.password_hash = security.hash_password(body.new_password)
     user.must_change_password = False
+    # Revoke every refresh token of this user, on every device.
     for stored in session.exec(
         select(RefreshToken).where(RefreshToken.user_id == user.id)
     ).all():

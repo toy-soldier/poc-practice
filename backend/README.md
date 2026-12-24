@@ -7,7 +7,7 @@ For database setup and migrations, see `backend/database/README.md`.
 ## Running it
 
 The commands below are run from `backend/`. The database must be running first
-(`docker compose up -d` from the repo root), and `.env` must exist at the repo
+(`docker compose up db -d` from the repo root), and `.env` must exist at the repo
 root (see `.env.example`).
 
 *To run the server in development (reloads when a file changes):*

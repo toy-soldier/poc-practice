@@ -14,6 +14,7 @@ from app.config import (
 )
 
 
+# Names that start with an underscore are helpers, not tests.
 def _encode(payload: dict, key: str = JWT_SECRET, algorithm: str = JWT_ALGORITHM):
     """Build a token by hand, so tests can deliberately make bad ones."""
     return jwt.encode(payload, key, algorithm=algorithm)
@@ -50,6 +51,7 @@ def test_verify_password_rejects_the_wrong_password():
 def test_verify_password_with_no_hash_is_false_but_still_does_the_work(mocker):
     # Unknown user, or a user with no password set. The dummy verification must
     # still run, so response timing doesn't reveal which usernames exist.
+    # A spy wraps the real function and records how it was called.
     spy = mocker.spy(security.password_hash, "verify")
     assert security.verify_password("anything", None) is False
     spy.assert_called_once()
@@ -100,6 +102,7 @@ def test_token_with_another_algorithm_is_rejected():
         security.decode_access_token(token)
 
 
+# One test per payload. `id` is the name shown in the results.
 @pytest.mark.parametrize(
     "payload",
     [
