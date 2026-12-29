@@ -1,8 +1,9 @@
 """The Streamlit pages. All the logic is in the backend: this only shows forms."""
 
+import streamlit as st
+
 # `api` is the file api.py, next to this one.
 import api
-import streamlit as st
 
 st.set_page_config(page_title="POC practice")
 

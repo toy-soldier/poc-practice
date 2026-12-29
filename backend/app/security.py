@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
 import jwt
+from fastapi.security import OAuth2PasswordBearer
 from pwdlib import PasswordHash
 
 from app.config import (
@@ -14,6 +15,10 @@ from app.config import (
     JWT_SECRET,
     REFRESH_TOKEN_EXPIRY_DAYS,
 )
+
+# Reads the "Authorization: Bearer <token>" header.
+# The URL tells the interactive docs page where to log in.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 # Argon2id, with the library's recommended settings.
 password_hash = PasswordHash.recommended()
