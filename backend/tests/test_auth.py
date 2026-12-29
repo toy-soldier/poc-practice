@@ -3,7 +3,6 @@
 from datetime import UTC, datetime, timedelta
 
 import jwt
-import pytest
 from sqlmodel import select
 
 from app import security
@@ -45,43 +44,16 @@ def _bearer(access_token):
     return {"Authorization": f"Bearer {access_token}"}
 
 
-# --- Register --------------------------------------------------------------
+# --- Registration ----------------------------------------------------------
 
 
-def test_register_creates_a_user(client, db_session):
+def test_self_registration_no_longer_exists(client, db_session):
     response = client.post(
         "/auth/register", json={"username": "alice", "password": PASSWORD}
     )
 
-    assert response.status_code == 201
-    body = response.json()
-    assert body["username"] == "alice"
-    assert body["must_change_password"] is False
-    assert "password" not in body
-    assert "password_hash" not in body
-
-    stored = db_session.exec(select(User)).one()
-    assert stored.password_hash.startswith("$argon2id$")
-    assert PASSWORD not in stored.password_hash
-
-
-def test_register_rejects_a_duplicate_username(client):
-    payload = {"username": "alice", "password": PASSWORD}
-    assert client.post("/auth/register", json=payload).status_code == 201
-    assert client.post("/auth/register", json=payload).status_code == 409
-
-
-# One test per payload. `id` is the name shown in the results.
-@pytest.mark.parametrize(
-    "payload",
-    [
-        pytest.param({"username": "alice", "password": "short"}, id="short-password"),
-        pytest.param({"username": "al", "password": PASSWORD}, id="short-username"),
-        pytest.param({"username": "alice"}, id="no-password"),
-    ],
-)
-def test_register_rejects_invalid_input(client, payload):
-    assert client.post("/auth/register", json=payload).status_code == 422
+    assert response.status_code == 404
+    assert db_session.exec(select(User)).all() == []
 
 
 # --- Login -----------------------------------------------------------------

@@ -23,39 +23,22 @@ def show_flash_message() -> None:
 
 def show_login_page() -> None:
     show_flash_message()
-    login_tab, register_tab = st.tabs(["Log in", "Register"])
-
-    with login_tab:
-        # A form sends all its fields together when the button is pressed, instead
-        # of rerunning the page on every keystroke.
-        with st.form("login"):
-            username = st.text_input("Username", key="login_username")
-            password = st.text_input("Password", type="password", key="login_password")
-            submitted = st.form_submit_button("Log in")
-        if submitted:
-            try:
-                api.login(username, password)
-            except api.ApiError as error:
-                st.error(str(error))
-            else:
-                # Runs only if login raised no error. Redraw the page for the
-                # logged-in user.
-                st.rerun()
-
-    with register_tab:
-        with st.form("register"):
-            username = st.text_input("Username", key="register_username")
-            password = st.text_input(
-                "Password", type="password", key="register_password"
-            )
-            submitted = st.form_submit_button("Create account")
-        if submitted:
-            try:
-                api.register(username, password)
-            except api.ApiError as error:
-                st.error(str(error))
-            else:
-                st.success("Account created. You can now log in.")
+    st.caption("Accounts are created by an administrator.")
+    # A form sends all its fields together when the button is pressed, instead
+    # of rerunning the page on every keystroke.
+    with st.form("login"):
+        username = st.text_input("Username", key="login_username")
+        password = st.text_input("Password", type="password", key="login_password")
+        submitted = st.form_submit_button("Log in")
+    if submitted:
+        try:
+            api.login(username, password)
+        except api.ApiError as error:
+            st.error(str(error))
+        else:
+            # Runs only if login raised no error. Redraw the page for the
+            # logged-in user.
+            st.rerun()
 
 
 def show_change_password_form() -> None:

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
 from database import setup
@@ -25,3 +26,11 @@ def test_setup_is_idempotent(engine):
 
 def test_session_works(db_session):
     assert db_session.execute(text("SELECT 1")).scalar() == 1
+
+
+def test_migrations_have_a_single_head():
+    # Two branches that each add a migration leave two "heads" after they are
+    # merged, and `alembic upgrade head` then refuses to run.
+    config = Config(str(BACKEND / "alembic.ini"))
+    heads = ScriptDirectory.from_config(config).get_heads()
+    assert len(heads) == 1, f"the migrations have several heads: {heads}"

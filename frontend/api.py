@@ -104,14 +104,6 @@ def _authorized_request(method: str, path: str, **kwargs) -> requests.Response:
     return response
 
 
-def register(username: str, password: str) -> None:
-    response = _send(
-        "POST", "/auth/register", json={"username": username, "password": password}
-    )
-    if response.status_code != 201:
-        raise ApiError(_message(response))
-
-
 def login(username: str, password: str) -> None:
     # The backend's login takes form data (data=), not JSON (json=).
     response = _send(

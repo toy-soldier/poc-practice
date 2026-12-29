@@ -8,11 +8,7 @@ from app.models.user import UserBase
 # These are plain data shapes (no `table=True`, so no database tables). FastAPI
 # uses them to check what comes in and to shape what goes out. A request that
 # does not fit gets a 422 answer before our code runs.
-class RegisterRequest(SQLModel):
-    username: str = Field(min_length=3, max_length=50)
-    password: str = Field(min_length=8, max_length=128)
-
-
+#
 # Everything in UserBase, plus the id. The password hash is not in UserBase,
 # so it can never be sent to a client through this shape.
 class UserPublic(UserBase):
