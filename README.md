@@ -1,7 +1,8 @@
 # POC practice
 
-A practice project: registration, login and token-based access, with a FastAPI
-backend, a thin Streamlit frontend and a Postgres database.
+A practice project: login and token-based access, with a FastAPI backend, a thin
+Streamlit frontend and a Postgres database. There is no self-registration: an
+administrator creates every account.
 
 - **Frontend:** a Streamlit app in `frontend/` (see `frontend/README.md`)
 - **Backend:** a FastAPI app in `backend/` (see `backend/README.md`)
@@ -58,6 +59,9 @@ When the backend container starts, it creates the database and schema if they
 do not exist, applies the migrations, and then starts the server. The frontend
 waits until the backend is healthy.
 
+The database starts empty, so nobody can log in yet. Create the first user as
+described under "Creating users" below.
+
 To connect pgAdmin to the database, add a server with host `db` (not
 `localhost`), port `5432`, and the `POSTGRES_USER` and `POSTGRES_PASSWORD` from
 `.env`.
@@ -98,6 +102,34 @@ Tests (the database must be running):
 ```bash
 cd backend && uv run pytest
 ```
+
+## Creating users
+
+An administrator creates every account from the command line, and gives the user
+a temporary password.
+
+In Docker:
+
+```bash
+docker compose exec backend python -m app.admin create-user alice --lrn 123456789012
+docker compose exec backend python -m app.admin reset-password alice
+```
+
+When running for development, from `backend/`:
+
+```bash
+uv run python -m app.admin create-user alice --lrn 123456789012
+uv run python -m app.admin reset-password alice
+```
+
+- `create-user` takes a username of 3 to 50 characters. `--lrn` is optional: it
+  is the learner's 12-digit LRN, and staff have none. Each LRN belongs to one
+  user.
+- `reset-password` gives an existing user a new temporary password and signs
+  them out everywhere. Use it when someone forgets their password.
+- Each command prints the temporary password once. The database keeps only a
+  hash, so it cannot be shown again. Give it to the user in person. The user must
+  choose a new password at the first login, and the administrator never learns it.
 
 ## Dependencies
 

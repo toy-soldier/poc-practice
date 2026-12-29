@@ -1,6 +1,6 @@
 # Backend
 
-A **FastAPI** backend for registration, login and token-based access.
+A **FastAPI** backend for login and token-based access.
 
 For database setup and migrations, see `backend/database/README.md`.
 
@@ -30,7 +30,6 @@ The coverage report is written to `backend/tests/results/cov_html/index.html`.
 
 | Method and path | Needs | Purpose |
 |---|---|---|
-| `POST /auth/register` | JSON: `username`, `password` | Create an account. 409 if the username is taken. |
 | `POST /auth/login` | **Form data**: `username`, `password` | Returns an access token, a refresh token and `must_change_password`. |
 | `POST /auth/refresh` | JSON: `refresh_token` | Returns a new access token. |
 | `POST /auth/logout` | JSON: `refresh_token` | Revokes that refresh token. Always answers 204. |
@@ -39,6 +38,29 @@ The coverage report is written to `backend/tests/results/cov_html/index.html`.
 
 Login takes form data, not JSON, because that is what FastAPI's standard
 password-login flow (`OAuth2PasswordRequestForm`) expects.
+
+There is no endpoint to create an account. Accounts come from the administrator
+commands below.
+
+## Administrator commands
+
+Run from `backend/`, or with `docker compose exec backend` in Docker:
+
+```bash
+uv run python -m app.admin create-user alice --lrn 123456789012
+uv run python -m app.admin reset-password alice
+```
+
+- **`create-user`** makes an account with a random temporary password, and sets
+  `must_change_password`. The username must be 3 to 50 characters. `--lrn` is
+  optional and must be exactly 12 digits.
+- **`reset-password`** gives an existing user a new temporary password, sets
+  `must_change_password`, and revokes all their refresh tokens.
+- Both print the temporary password once. Nothing but its hash is stored. A
+  refusal (a taken username, a bad LRN, an unknown user) prints a short message
+  and exits with code 1, and prints no password.
+
+The logic is in `app/accounts.py`. `app/admin.py` only reads the command line.
 
 ## How the tokens work
 
@@ -69,6 +91,11 @@ password-login flow (`OAuth2PasswordRequestForm`) expects.
   The check is done on the server, not just in the Streamlit pages.
 - **Changing the password** requires the current password, must differ from it,
   and revokes every refresh token the user has.
+- **The LRN** (`users.lrn`) is optional, because staff have none, and unique.
+  It must be exactly 12 digits. The administrator command checks this, and a
+  database CHECK constraint checks it again, in case a row is written by
+  something else. Alembic does not detect CHECK constraints, so the migration
+  that adds it was written by hand.
 - **Request and response shapes** are in `app/schemas/`. They are built on
   SQLModel, but without `table=True` they are only validation models, not
   database tables. The tables are in `app/models/`.
@@ -100,9 +127,11 @@ Tests live in `backend/tests/`.
 - The only guard is that the drop refuses any database name not ending in
   `_test`.
 - `test_security.py` needs no database. `test_auth.py` calls the real endpoints
-  through FastAPI's test client. `test_database.py` checks the migrations and
-  the setup script. `test_config.py` checks that missing settings stop the
-  application from starting.
+  through FastAPI's test client. `test_accounts.py` tests the administrator
+  commands and the account logic, including running the command as a real
+  subprocess. `test_database.py` checks the migrations and the setup script.
+  `test_config.py` checks that missing settings stop the application from
+  starting.
 
 ## Not done yet, on purpose
 

@@ -31,13 +31,13 @@ on the default address, for example inside Docker.
 
 | File | What it does |
 |---|---|
-| `app.py` | The pages: login and register, home, and the password change forms. |
+| `app.py` | The pages: login, home, and the password change forms. |
 | `api.py` | Every call to the backend, plus the token handling. It knows nothing about the page layout. |
 
 ## What the user sees
 
-- **Not logged in:** two tabs, "Log in" and "Register". Registering does not log
-  the user in. It shows "Account created" and the user then logs in.
+- **Not logged in:** a login form. There is no registration: an administrator
+  creates every account and gives the user a temporary password.
 - **Logged in:** "Hello, <username>", a "Log out" button, and a "Change password"
   section.
 - **Must change password:** an account created by an administrator starts with
