@@ -14,7 +14,9 @@ dependencies = []
 [dependency-groups]
 backend = [
     "alembic>=1.20.1",
+    "authlib>=1.10.0",
     "fastapi[standard]>=0.166,<0.167",
+    "itsdangerous>=2.2.0",
     "psycopg[binary]>=3.3.10",
     "pwdlib[argon2]>=0.4.2",
     "pyjwt>=2.15.1",
@@ -35,3 +37,9 @@ dev = [
 [tool.uv]
 # A plain `uv sync` or `uv run` installs all three groups, as before.
 default-groups = ["backend", "frontend", "dev"]
+
+[tool.ruff]
+src = ["backend", "frontend"]
+extend-exclude = [
+    "backend/database/migrations/versions",  # Excludes db migration scripts
+]

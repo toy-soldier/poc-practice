@@ -5,13 +5,19 @@ The administrator commands (app/admin.py) use these. `create_user` and
 caller commits, so it can be part of a larger change.
 """
 
+import hashlib
 import re
 import secrets
+from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app import security
+from app.config import ONE_TIME_CODE_EXPIRY_SECONDS
+from app.models.oauth_identity import OAuthIdentity
+from app.models.one_time_code import OneTimeCode
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 
@@ -20,6 +26,9 @@ from app.models.user import User
 _PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 _PASSWORD_LENGTH = 12
 
+# The name under which Google is stored in `oauth_identities.provider`.
+GOOGLE = "google"
+
 # An LRN is exactly 12 digits. `[0-9]` and not `\d`, which also accepts the digits
 # of other scripts.
 _LRN_PATTERN = re.compile(r"[0-9]{12}")
@@ -27,6 +36,14 @@ _LRN_PATTERN = re.compile(r"[0-9]{12}")
 
 class AccountError(Exception):
     """An operation was refused. The message is written for the administrator."""
+
+
+class GoogleAccountInUse(AccountError):
+    """That Google account is already linked to a user."""
+
+
+class GoogleAlreadyLinked(AccountError):
+    """The user already has a Google account linked."""
 
 
 def generate_temporary_password() -> str:
@@ -103,3 +120,105 @@ def find_refresh_token(session: Session, raw_token: str) -> RefreshToken | None:
             RefreshToken.token_hash == security.hash_refresh_token(raw_token)
         )
     ).first()
+
+
+def get_google_identity(session: Session, user_id: int) -> OAuthIdentity | None:
+    """The Google account linked to a user, or None."""
+    return session.exec(
+        select(OAuthIdentity).where(
+            OAuthIdentity.user_id == user_id, OAuthIdentity.provider == GOOGLE
+        )
+    ).first()
+
+
+def find_user_by_google(session: Session, subject: str) -> User | None:
+    """The user a Google account is linked to, or None."""
+    return session.exec(
+        select(User)
+        .join(OAuthIdentity)
+        .where(OAuthIdentity.provider == GOOGLE, OAuthIdentity.subject == subject)
+    ).first()
+
+
+def link_google(
+    session: Session, user_id: int, subject: str, email: str | None
+) -> None:
+    """Link a Google account to a user. `subject` is Google's id for the account."""
+    if find_user_by_google(session, subject) is not None:
+        raise GoogleAccountInUse("That Google account is already linked to a user.")
+    if get_google_identity(session, user_id) is not None:
+        raise GoogleAlreadyLinked("This user already has a Google account linked.")
+
+    session.add(
+        OAuthIdentity(
+            user_id=user_id,
+            provider=GOOGLE,
+            subject=subject,
+            email=email,
+            linked_at=datetime.now(UTC),
+        )
+    )
+    try:
+        session.commit()
+    except IntegrityError:
+        # Two requests linked the same account at the same moment.
+        session.rollback()
+        raise AccountError("The Google account could not be linked.")
+
+
+def unlink_google(session: Session, user_id: int) -> bool:
+    """Remove a user's Google link and sign them out everywhere.
+
+    Returns False, and changes nothing, if no Google account was linked.
+    """
+    identity = get_google_identity(session, user_id)
+    if identity is None:
+        return False
+    session.delete(identity)
+    revoke_refresh_tokens(session, user_id)
+    session.commit()
+    return True
+
+
+def _hash_code(raw_code: str) -> str:
+    # SHA-256, as for refresh tokens: the code is long and random.
+    return hashlib.sha256(raw_code.encode()).hexdigest()
+
+
+def create_one_time_code(session: Session, user_id: int, purpose: str) -> str:
+    """Create a short-lived code that works once, for one purpose. Returns it."""
+    raw_code = secrets.token_urlsafe(32)
+    session.add(
+        OneTimeCode(
+            code_hash=_hash_code(raw_code),
+            purpose=purpose,
+            user_id=user_id,
+            expires_at=datetime.now(UTC)
+            + timedelta(seconds=ONE_TIME_CODE_EXPIRY_SECONDS),
+        )
+    )
+    session.commit()
+    return raw_code
+
+
+def consume_one_time_code(session: Session, raw_code: str, purpose: str) -> int | None:
+    """Use up a code. Returns the user's id, or None if it cannot be used.
+
+    A code that is unknown, expired, already used or meant for another purpose
+    all give None. One UPDATE both checks and marks the code, so even two
+    requests at the same moment cannot both succeed.
+    """
+    statement = (
+        update(OneTimeCode)
+        .where(
+            col(OneTimeCode.code_hash) == _hash_code(raw_code),
+            col(OneTimeCode.purpose) == purpose,
+            col(OneTimeCode.used).is_(False),
+            col(OneTimeCode.expires_at) > datetime.now(UTC),
+        )
+        .values(used=True)
+        .returning(OneTimeCode.user_id)
+    )
+    user_id = session.exec(statement).scalar_one_or_none()
+    session.commit()
+    return user_id

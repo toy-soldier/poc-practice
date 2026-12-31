@@ -1,3 +1,3 @@
 """List of models in the application."""
 
-from . import refresh_token, user
+from . import oauth_identity, one_time_code, refresh_token, user

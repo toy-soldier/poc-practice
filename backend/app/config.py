@@ -45,3 +45,16 @@ JWT_SECRET = os.getenv("JWT_SECRET")
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRY_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRY_MINUTES", "15"))
 REFRESH_TOKEN_EXPIRY_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRY_DAYS", "7"))
+
+# Login with Google is optional. It is on only when both Google settings are set,
+# and setting just one of them is a mistake, so the application refuses to start.
+# a variable with a value of None or "" is Falsy
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
+GOOGLE_LOGIN_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+if bool(GOOGLE_CLIENT_ID) != bool(GOOGLE_CLIENT_SECRET):
+    raise RuntimeError("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together")
+
+# How long a one-time code (used while logging in with Google, or linking a Google
+# account) stays valid, in seconds.
+ONE_TIME_CODE_EXPIRY_SECONDS = int(os.getenv("ONE_TIME_CODE_EXPIRY_SECONDS", "60"))
