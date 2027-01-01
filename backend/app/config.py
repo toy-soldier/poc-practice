@@ -58,3 +58,16 @@ if bool(GOOGLE_CLIENT_ID) != bool(GOOGLE_CLIENT_SECRET):
 # How long a one-time code (used while logging in with Google, or linking a Google
 # account) stays valid, in seconds.
 ONE_TIME_CODE_EXPIRY_SECONDS = int(os.getenv("ONE_TIME_CODE_EXPIRY_SECONDS", "60"))
+
+# Signs the cookie used during a Google sign-in. Required when Google is on.
+SESSION_SECRET = os.getenv("SESSION_SECRET")
+if GOOGLE_LOGIN_ENABLED and not SESSION_SECRET:
+    raise RuntimeError("SESSION_SECRET must be set when Google login is on")
+
+# The addresses a *browser* uses for the backend and the frontend. Google redirects
+# to PUBLIC_API_URL + "/auth/google/callback", which must be registered with Google
+# exactly. `or` also replaces an empty value with the default.
+PUBLIC_API_URL = (os.getenv("PUBLIC_API_URL") or "http://localhost:8000").rstrip("/")
+PUBLIC_FRONTEND_URL = (
+    os.getenv("PUBLIC_FRONTEND_URL") or "http://localhost:8501"
+).rstrip("/")

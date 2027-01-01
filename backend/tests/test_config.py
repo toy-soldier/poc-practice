@@ -38,10 +38,16 @@ def test_config_requires_variable(name, monkeypatch):
         spec.loader.exec_module(module)
 
 
-def _set_google_config(monkeypatch, client_id=None, client_secret=None):
+def _set_google_config(
+    monkeypatch, client_id=None, client_secret=None, session_secret=None
+):
     spec, module = _get_fresh_config_for_testing(monkeypatch)
 
-    settings = {"GOOGLE_CLIENT_ID": client_id, "GOOGLE_CLIENT_SECRET": client_secret}
+    settings = {
+        "GOOGLE_CLIENT_ID": client_id,
+        "GOOGLE_CLIENT_SECRET": client_secret,
+        "SESSION_SECRET": session_secret,
+    }
     for name, value in settings.items():
         if value is None:
             monkeypatch.delenv(name, raising=False)
@@ -51,22 +57,61 @@ def _set_google_config(monkeypatch, client_id=None, client_secret=None):
     return module
 
 
-def test_google_login_is_off_without_google_settings(monkeypatch):
+def test_google_login_is_off_without_google_settings_and_no_session_secret(monkeypatch):
     assert _set_google_config(monkeypatch).GOOGLE_LOGIN_ENABLED is False
 
 
-def test_google_login_is_on_with_both_google_settings(monkeypatch):
+def test_google_login_is_off_without_google_settings_but_with_session_secret(
+    monkeypatch,
+):
     assert (
-        _set_google_config(monkeypatch, "an-id", "a-secret").GOOGLE_LOGIN_ENABLED
+        _set_google_config(
+            monkeypatch, session_secret="a-session-secret"
+        ).GOOGLE_LOGIN_ENABLED
+        is False
+    )
+
+
+def test_google_login_is_on_with_both_google_settings_and_session_secret(monkeypatch):
+    assert (
+        _set_google_config(
+            monkeypatch, "an-id", "a-secret", session_secret="a-session-secret"
+        ).GOOGLE_LOGIN_ENABLED
         is True
     )
 
 
 @pytest.mark.parametrize(
-    ("client_id", "client_secret"),
-    [("an-id", None), (None, "a-secret"), ("an-id", "")],
-    ids=["only-the-id", "only-the-secret", "blank-secret"],
+    ("client_id", "client_secret", "session_secret"),
+    [
+        ("an-id", None, None),
+        (None, "a-secret", None),
+        ("", "a-secret", None),
+        ("an-id", "", None),
+        ("an-id", None, "xyz"),
+        (None, "a-secret", "xyz"),
+        ("", "a-secret", "xyz"),
+        ("an-id", "", "xyz"),
+    ],
+    ids=[
+        "only-the-id",
+        "only-the-secret",
+        "blank-id",
+        "blank-secret",
+        "only-the-id-and-session",
+        "only-the-secret-and-session",
+        "blank-id-and-session",
+        "blank-secret-and-session",
+    ],
 )
-def test_one_google_setting_alone_is_refused(monkeypatch, client_id, client_secret):
+def test_one_google_setting_alone_is_refused(
+    monkeypatch, client_id, client_secret, session_secret
+):
     with pytest.raises(RuntimeError, match="set together"):
-        _set_google_config(monkeypatch, client_id, client_secret)
+        _set_google_config(monkeypatch, client_id, client_secret, session_secret)
+
+
+@pytest.mark.parametrize("session_secret", [None, ""], ids=["missing", "blank"])
+def test_google_login_without_a_session_secret_is_refused(monkeypatch, session_secret):
+    with pytest.raises(RuntimeError, match="SESSION_SECRET"):
+        _set_google_config(monkeypatch, "an-id", "a-secret", session_secret)

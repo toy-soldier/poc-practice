@@ -1,7 +1,7 @@
 """Account operations: create a user, reset a password, revoke refresh tokens.
 
-The administrator commands (app/admin.py) use these. `create_user` and
-`reset_password` commit their own changes. `revoke_refresh_tokens` does not: its
+The administrator commands (app/admin.py) and the API use these. `create_user`,
+`reset_password` and `issue_tokens` commit their own changes. `revoke_refresh_tokens` does not: its
 caller commits, so it can be part of a larger change.
 """
 
@@ -20,6 +20,7 @@ from app.models.oauth_identity import OAuthIdentity
 from app.models.one_time_code import OneTimeCode
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
+from app.schemas.auth import LoginResponse
 
 # A temporary password is read out or written down for the user, so it avoids
 # look-alike characters (0 and O, 1 and l and I).
@@ -120,6 +121,30 @@ def find_refresh_token(session: Session, raw_token: str) -> RefreshToken | None:
             RefreshToken.token_hash == security.hash_refresh_token(raw_token)
         )
     ).first()
+
+
+def issue_tokens(session: Session, user: User) -> LoginResponse:
+    """Start a session for a user who has just proved who they are."""
+    issued = security.create_refresh_token()
+    session.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=issued.token_hash,  # the raw token is never stored
+            expires_at=issued.expires_at,
+        )
+    )
+
+    # Take what we need from `user` before committing: a commit marks loaded
+    # objects as stale, so reading them afterwards would query the database again.
+    access_token = security.create_access_token(user.id)
+    must_change_password = user.must_change_password
+    session.commit()
+
+    return LoginResponse(
+        access_token=access_token,
+        refresh_token=issued.token,
+        must_change_password=must_change_password,
+    )
 
 
 def get_google_identity(session: Session, user_id: int) -> OAuthIdentity | None:

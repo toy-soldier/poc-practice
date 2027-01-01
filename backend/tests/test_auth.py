@@ -262,6 +262,15 @@ def test_me_failures_all_look_the_same(client, db_session):
     assert len(distinct_bodies) == 1, f"responses differ: {distinct_bodies}"
 
 
+def test_me_returns_the_lrn(client, db_session):
+    _make_user(db_session, lrn="123456789012")
+    access_token = _login(client).json()["access_token"]
+
+    response = client.get("/me", headers=_bearer(access_token))
+
+    assert response.json()["lrn"] == "123456789012"
+
+
 # --- Forced password change -------------------------------------------------
 
 NEW_PASSWORD = "a-brand-new-password"

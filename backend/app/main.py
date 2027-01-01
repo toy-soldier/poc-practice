@@ -6,16 +6,17 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import select
+from starlette.middleware.sessions import SessionMiddleware
 
-from app import accounts, security
+from app import accounts, config, security
 from app.dependencies import (
     AuthenticatedUserDep,
     CurrentUserDep,
     SessionDep,
     unauthorized,
 )
-from app.models.refresh_token import RefreshToken
 from app.models.user import User
+from app.routers import google_auth
 from app.schemas.auth import (
     AccessTokenResponse,
     ChangePasswordRequest,
@@ -28,6 +29,20 @@ from app.schemas.auth import (
 # The application object. Each `@app.post(...)` or `@app.get(...)` below ties a
 # function to a URL.
 app = FastAPI()
+
+# A signed cookie that carries a Google sign-in from its start to Google's answer.
+# Only the Google endpoints use it. Without Google there is no SESSION_SECRET, so a
+# throwaway key stands in.
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=config.SESSION_SECRET,
+    session_cookie="google_sign_in",
+    max_age=600,  # ten minutes to finish at Google
+    same_site="lax",  # still sent when Google redirects the browser back
+    https_only=config.PUBLIC_API_URL.startswith("https://"),
+)
+app.include_router(google_auth.public_router)
+app.include_router(google_auth.router)
 
 
 # `form` is the standard login form: fields `username` and `password`, sent as
@@ -47,26 +62,7 @@ def login(
     if user is None or not password_ok or not user.is_active:
         raise unauthorized("Incorrect username or password")
 
-    issued = security.create_refresh_token()
-    session.add(
-        RefreshToken(
-            user_id=user.id,
-            token_hash=issued.token_hash,  # the raw token is never stored
-            expires_at=issued.expires_at,
-        )
-    )
-
-    # Take what we need from `user` before committing: a commit marks loaded
-    # objects as stale, so reading them afterwards would query the database again.
-    access_token = security.create_access_token(user.id)
-    must_change_password = user.must_change_password
-    session.commit()
-
-    return LoginResponse(
-        access_token=access_token,
-        refresh_token=issued.token,
-        must_change_password=must_change_password,
-    )
+    return accounts.issue_tokens(session, user)
 
 
 @app.post("/auth/refresh", response_model=AccessTokenResponse)
