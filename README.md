@@ -126,7 +126,8 @@ uv run python -m app.admin reset-password alice
   is the learner's 12-digit LRN, and staff have none. Each LRN belongs to one
   user.
 - `reset-password` gives an existing user a new temporary password and signs
-  them out everywhere. Use it when someone forgets their password.
+  them out everywhere. It also removes their Google link. Use it when someone
+  forgets their password.
 - Each command prints the temporary password once. The database keeps only a
   hash, so it cannot be shown again. Give it to the user in person. The user must
   choose a new password at the first login, and the administrator never learns it.

@@ -99,6 +99,9 @@ def create_user(session: Session, username: str, lrn: str | None = None) -> str:
 def reset_password(session: Session, username: str) -> str:
     """Give a user a new temporary password, and sign them out everywhere.
 
+    Also removes their Google link. Someone who knew the old password may have
+    linked their own Google account, and could otherwise keep signing in with it.
+
     The administrator never learns the password the user chooses afterwards.
     """
     user = session.exec(select(User).where(User.username == username)).first()
@@ -108,6 +111,9 @@ def reset_password(session: Session, username: str) -> str:
     temporary_password = generate_temporary_password()
     user.password_hash = security.hash_password(temporary_password)
     user.must_change_password = True
+    identity = get_google_identity(session, user.id)
+    if identity is not None:
+        session.delete(identity)
     revoke_refresh_tokens(session, user.id)
     session.commit()
     return temporary_password

@@ -52,7 +52,8 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 password = accounts.reset_password(session, args.username)
                 logger.info(
-                    f"Reset the password of {args.username!r}. Every session ended."
+                    f"Reset the password of {args.username!r}. Every session ended, and any "
+                    "Google link was removed."
                 )
     except accounts.AccountError as error:
         print(f"error: {error}", file=sys.stderr)

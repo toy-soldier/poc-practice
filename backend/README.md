@@ -55,7 +55,8 @@ uv run python -m app.admin reset-password alice
   `must_change_password`. The username must be 3 to 50 characters. `--lrn` is
   optional and must be exactly 12 digits.
 - **`reset-password`** gives an existing user a new temporary password, sets
-  `must_change_password`, and revokes all their refresh tokens.
+  `must_change_password`, revokes all their refresh tokens, and removes their
+  Google link.
 - Both print the temporary password once. Nothing but its hash is stored. A
   refusal (a taken username, a bad LRN, an unknown user) prints a short message
   and exits with code 1, and prints no password.
@@ -79,6 +80,9 @@ The logic is in `app/accounts.py`. `app/admin.py` only reads the command line.
 
 ## Notes for reviewers
 
+- **Resetting a password also removes the Google link.** Someone who stole a
+  password could link their own Google account and keep signing in with it after
+  the reset. The user links Google again from their profile.
 - **Failures give identical answers.** A wrong password, an unknown user and a
   disabled user all get the same 401 message. A revoked, expired or unknown
   refresh token also gets one shared message. The point is that an attacker

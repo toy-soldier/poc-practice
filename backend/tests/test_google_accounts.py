@@ -137,6 +137,18 @@ def test_unlinking_when_nothing_is_linked_changes_nothing(db_session):
     assert db_session.exec(select(RefreshToken)).one().revoked is False
 
 
+def test_reset_password_removes_only_that_users_google_link(db_session):
+    alice = _user(db_session, "alice")
+    bobby = _user(db_session, "bobby")
+    accounts.link_google(db_session, alice.id, "google-sub-1", None)
+    accounts.link_google(db_session, bobby.id, "google-sub-2", None)
+
+    accounts.reset_password(db_session, "alice")
+
+    assert accounts.find_user_by_google(db_session, "google-sub-1") is None
+    assert accounts.find_user_by_google(db_session, "google-sub-2").id == bobby.id
+
+
 # --- One-time codes -----------------------------------------------------------
 
 
