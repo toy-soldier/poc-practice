@@ -14,15 +14,10 @@ import sys
 
 from sqlmodel import Session
 
-from app import accounts
+from app import accounts, config
 from app.db import engine
 
-# Configure logging once at the entry point
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
-
+config.setup_logging()
 logger = logging.getLogger(__name__)
 
 
@@ -57,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
     except accounts.AccountError as error:
         print(f"error: {error}", file=sys.stderr)
-        logger.exception(error)
+        logger.error(error)
         return 1
 
     # Printed only on success, and only once: the database keeps just a hash.

@@ -1,5 +1,6 @@
 """Contains project configuration."""
 
+import logging
 import os
 
 from dotenv import load_dotenv
@@ -71,3 +72,11 @@ PUBLIC_API_URL = (os.getenv("PUBLIC_API_URL") or "http://localhost:8000").rstrip
 PUBLIC_FRONTEND_URL = (
     os.getenv("PUBLIC_FRONTEND_URL") or "http://localhost:8501"
 ).rstrip("/")
+
+
+def setup_logging() -> None:
+    """Call once from each entry point (the API and the admin command)."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    )

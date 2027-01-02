@@ -9,14 +9,10 @@ from app.config import (
     POSTGRES_DBNAME,
     POSTGRES_SCHEMA,
     POSTGRES_SERVER_URL,
+    setup_logging,
 )
 
-# Configure logging once at the entry point
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
-
+setup_logging()
 logger = logging.getLogger(__name__)
 
 
